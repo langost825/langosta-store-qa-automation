@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Punto de Venta - Langosta Store</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f1f5f9; margin: 0; color: #1e293b; }
+        header { background: #0f172a; color: #fff; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #ef4444; }
+        nav a { color: #e2e8f0; text-decoration: none; margin-left: 20px; font-weight: bold; }
+        .container { max-width: 750px; margin: 30px auto; padding: 0 15px; }
+        .card { background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #cbd5e1; border-radius: 5px; box-sizing: border-box; }
+        button { background: #16a34a; color: #fff; border: none; padding: 12px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 20px; width: 100%; font-size: 15px; }
+        button:disabled { background: #94a3b8; }
+        #procesando { display: none; color: #d97706; font-weight: bold; margin-top: 15px; text-align: center; }
+        #boletaResultado { display: none; margin-top: 20px; padding: 15px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; }
+        .error-box { background: #fee2e2 !important; color: #991b1b; border-color: #f87171 !important; }
+    </style>
+</head>
+<body>
+<header>
+    <div><strong>🦞 Langosta Store</strong> | Facturación Electrónica (SUNAT - PEN)</div>
+    <nav>
+        <a href="/productos.html" id="linkVolverInventario">← Volver a Inventario</a>
+    </nav>
+</header>
+
+<div class="container">
+    <div class="card">
+        <h2>Emitir Boleta de Venta</h2>
+        <label for="cliente">Nombre o DNI/RUC del Cliente:</label>
+        <input type="text" id="cliente" name="cliente" placeholder="Ej. Juan Carlos Mamani - DNI 71234567">
+
+        <label for="selectProducto">Seleccionar Equipo (Precio con IGV incluido):</label>
+        <select id="selectProducto" name="selectProducto"></select>
+
+        <label for="cantidad">Cantidad:</label>
+        <input type="number" id="cantidad" name="cantidad" value="1" min="1">
+
+        <button id="btnConfirmarVenta" onclick="procesarVenta()">Confirmar Venta y Emitir Boleta</button>
+
+        <div id="procesando">Validando stock y generando comprobante electrónico...</div>
+
+        <div id="boletaResultado"></div>
+    </div>
+</div>
+
+<script>
+    async function cargarOpciones() {
+        const resp = await fetch('/api/productos');
+        const productos = await resp.json();
+        const select = document.getElementById('selectProducto');
+        select.innerHTML = '';
+        productos.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.codigo;
+            opt.text = `${p.codigo} - ${p.nombre} (S/ ${Number(p.precio).toFixed(2)} | Stock: ${p.stock})`;
+            select.appendChild(opt);
+        });
+    }
+
+    function procesarVenta() {
+        const btn = document.getElementById('btnConfirmarVenta');
+        const loader = document.getElementById('procesando');
+        const boleta = document.getElementById('boletaResultado');
+
+        btn.disabled = true;
+        boleta.style.display = 'none';
+        loader.style.display = 'block';
+
+        // Simula demora de 2 segundos de validación SUNAT/Stock (para probar WebDriverWait)
+        setTimeout(async () => {
+            const payload = {
+                cliente: document.getElementById('cliente').value.trim(),
+                codigoProducto: document.getElementById('selectProducto').value,
+                cantidad: parseInt(document.getElementById('cantidad').value)
+            };
+
+            const resp = await fetch('/api/ventas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+
+            loader.style.display = 'none';
+            btn.disabled = false;
+            boleta.style.display = 'block';
+
+            if (resp.ok) {
+                boleta.className = '';
+                boleta.innerHTML = `
+                        <h4 id="estadoBoleta" style="color:#15803d; margin-top:0;">✔ Boleta Emitida: ${data.idVenta}</h4>
+                        <p><strong>Cliente:</strong> ${data.cliente}</p>
+                        <p><strong>Equipo:</strong> ${data.producto} (x${data.cantidad})</p>
+                        <p><strong>Op. Gravada (Subtotal):</strong> S/ ${Number(data.subtotal).toFixed(2)}</p>
+                        <p><strong>IGV (18%):</strong> S/ ${Number(data.igv).toFixed(2)}</p>
+                        <p id="totalBoleta" style="font-size:16px;"><strong>Importe Total: S/ ${Number(data.totalPagar).toFixed(2)}</strong></p>
+                        <p id="stockActualizado"><strong>Stock restante en almacén:</strong> ${data.stockRestante} unid.</p>
+                    `;
+                cargarOpciones();
+            } else {
+                boleta.className = 'error-box';
+                boleta.innerHTML = `<strong id="errorVenta">✖ Error de Venta: ${data.error}</strong>`;
+            }
+        }, 2000);
+    }
+
+    cargarOpciones();
+</script>
+</body>
+</html>
